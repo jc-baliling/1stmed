@@ -1,36 +1,41 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 1stmed Pharmacy POS
 
-## Getting Started
+An invite-only pharmacy workspace built with Next.js 16, Tailwind CSS v4, and Supabase.
 
-First, run the development server:
+## Local development
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Install dependencies and configure the hosted Supabase project in `.env.local`:
+
+```text
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
+SUPABASE_SERVICE_ROLE_KEY=
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The service role key is server-only. Do not prefix it with `NEXT_PUBLIC_`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm install
+npm run dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The app has no public sign-up page. An initial owner must be bootstrapped through Supabase Dashboard, then that owner can invite staff from **Team and access**. See [Phase 1 hosted setup](supabase/PHASE1_HOSTED_SETUP.md).
 
-## Learn More
+## Database changes
 
-To learn more about Next.js, take a look at the following resources:
+All DDL belongs in `supabase/migrations`. This workspace currently uses a hosted Supabase project without Docker. Do not run `npm run db:reset` against the hosted project. The seed file is for local development only.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+The Phase 0 schema was manually applied through the Supabase SQL Editor, which may leave the CLI migration history unrecorded. Reconcile that history before using `supabase db push`. The Phase 1 hosted migration and owner bootstrap steps are documented in `supabase/PHASE1_HOSTED_SETUP.md`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Quality checks
 
-## Deploy on Vercel
+```bash
+npm run typecheck
+npm run lint
+npm run test
+npm run e2e
+npm run format:check
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Database pgTAP tests run against a local/test database. Do not run the local seed or concurrency fixture on the live pharmacy project.

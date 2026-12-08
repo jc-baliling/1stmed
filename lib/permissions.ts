@@ -1,0 +1,99 @@
+export type AppRole = "cashier" | "pharmacist" | "inventory_clerk" | "manager" | "owner";
+
+export type Permission =
+  | "pos.sell"
+  | "pos.hold"
+  | "shift.open"
+  | "shift.close"
+  | "customer.read"
+  | "customer.manage"
+  | "discount.manual.low"
+  | "discount.manual.high"
+  | "rx.verify"
+  | "controlled.dispense"
+  | "counseling.log"
+  | "product.read"
+  | "product.manage"
+  | "stock.receive"
+  | "stock.adjust"
+  | "stock.count"
+  | "stock.transfer"
+  | "po.manage"
+  | "sale.void"
+  | "sale.refund"
+  | "price.override"
+  | "writeoff.approve"
+  | "report.view"
+  | "report.financial"
+  | "user.manage"
+  | "branch.manage"
+  | "settings.manage"
+  | "audit.view";
+
+const cashierPermissions: Permission[] = [
+  "pos.sell",
+  "pos.hold",
+  "shift.open",
+  "shift.close",
+  "customer.read",
+  "discount.manual.low",
+];
+
+const pharmacistPermissions: Permission[] = [
+  ...cashierPermissions,
+  "rx.verify",
+  "controlled.dispense",
+  "counseling.log",
+  "customer.manage",
+];
+
+const inventoryPermissions: Permission[] = [
+  "product.read",
+  "stock.receive",
+  "stock.adjust",
+  "stock.count",
+  "stock.transfer",
+  "po.manage",
+];
+
+const managerPermissions: Permission[] = [
+  ...new Set([
+    ...cashierPermissions,
+    ...pharmacistPermissions,
+    ...inventoryPermissions,
+    "sale.void",
+    "sale.refund",
+    "price.override",
+    "discount.manual.high",
+    "report.view",
+    "product.manage",
+    "writeoff.approve",
+  ] as Permission[]),
+];
+
+const allPermissions: Permission[] = [
+  ...new Set([
+    ...managerPermissions,
+    "report.financial",
+    "user.manage",
+    "branch.manage",
+    "settings.manage",
+    "audit.view",
+  ] as Permission[]),
+];
+
+export const rolePermissions: Record<AppRole, readonly Permission[]> = {
+  cashier: cashierPermissions,
+  pharmacist: pharmacistPermissions,
+  inventory_clerk: inventoryPermissions,
+  manager: managerPermissions,
+  owner: allPermissions,
+};
+
+export function hasPermission(role: AppRole, permission: Permission) {
+  return rolePermissions[role].includes(permission);
+}
+
+export function isAppRole(role: string): role is AppRole {
+  return ["cashier", "pharmacist", "inventory_clerk", "manager", "owner"].includes(role);
+}
