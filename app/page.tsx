@@ -54,7 +54,8 @@ const setupSteps = [
 export default function Home() {
   const hasSupabaseConfig = Boolean(
     process.env.NEXT_PUBLIC_SUPABASE_URL &&
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+      (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
   );
 
   return (
@@ -209,7 +210,7 @@ export default function Home() {
                     <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                       {hasSupabaseConfig
                         ? "Environment values found. Database connectivity has not been checked yet."
-                        : "Add the project URL and anon key to .env.local to continue."}
+                        : "Add the project URL and publishable key to .env.local to continue. Legacy anon keys are also supported."}
                     </p>
                   </div>
                   <span
