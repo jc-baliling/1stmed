@@ -14,11 +14,13 @@ export type Permission =
   | "counseling.log"
   | "product.read"
   | "product.manage"
+  | "stock.read"
   | "stock.receive"
   | "stock.adjust"
   | "stock.count"
   | "stock.transfer"
   | "po.manage"
+  | "supplier.manage"
   | "sale.void"
   | "sale.refund"
   | "price.override"
@@ -36,6 +38,8 @@ const cashierPermissions: Permission[] = [
   "shift.open",
   "shift.close",
   "customer.read",
+  "product.read",
+  "stock.read",
   "discount.manual.low",
 ];
 
@@ -49,11 +53,13 @@ const pharmacistPermissions: Permission[] = [
 
 const inventoryPermissions: Permission[] = [
   "product.read",
+  "stock.read",
   "stock.receive",
   "stock.adjust",
   "stock.count",
   "stock.transfer",
   "po.manage",
+  "supplier.manage",
 ];
 
 const managerPermissions: Permission[] = [

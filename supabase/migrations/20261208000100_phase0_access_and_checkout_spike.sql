@@ -2,6 +2,7 @@
 -- idempotency stub; it does not create a sale or change money or stock.
 
 create extension if not exists pgcrypto with schema extensions;
+create extension if not exists dblink with schema extensions;
 
 create table public.branches (
   id uuid primary key default gen_random_uuid(),
@@ -39,29 +40,6 @@ create table public.user_roles (
   constraint user_roles_assignment_unique unique nulls not distinct (user_id, role, branch_id)
 );
 
-create table public.settings (
-  id uuid primary key default gen_random_uuid(),
-  branch_id uuid references public.branches (id),
-  key text not null,
-  value jsonb not null default '{}'::jsonb,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  constraint settings_scope_key_unique unique nulls not distinct (branch_id, key)
-);
-
-create table public.audit_logs (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid references auth.users (id) on delete set null,
-  branch_id uuid references public.branches (id),
-  action text not null,
-  table_name text not null,
-  row_id uuid,
-  old_values jsonb,
-  new_values jsonb,
-  ip inet,
-  created_at timestamptz not null default now()
-);
-
 create table public.checkout_spike_requests (
   id uuid primary key default gen_random_uuid(),
   branch_id uuid not null references public.branches (id),
@@ -72,29 +50,17 @@ create table public.checkout_spike_requests (
   created_at timestamptz not null default now()
 );
 
+create table public.checkout_spike_stock (
+  branch_id uuid not null references public.branches (id),
+  product_id uuid not null,
+  quantity integer not null check (quantity >= 0),
+  primary key (branch_id, product_id)
+);
+
 create index profiles_branch_id_idx on public.profiles (branch_id);
 create index user_roles_branch_id_idx on public.user_roles (branch_id);
-create index settings_branch_id_idx on public.settings (branch_id);
-create index audit_logs_branch_id_idx on public.audit_logs (branch_id);
 create index checkout_spike_requests_branch_id_idx on public.checkout_spike_requests (branch_id);
-
-create function public.set_updated_at()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
-begin
-  new.updated_at := now();
-  return new;
-end;
-$$;
-
-create trigger branches_set_updated_at before update on public.branches
-for each row execute function public.set_updated_at();
-create trigger profiles_set_updated_at before update on public.profiles
-for each row execute function public.set_updated_at();
-create trigger settings_set_updated_at before update on public.settings
-for each row execute function public.set_updated_at();
+create index checkout_spike_stock_branch_id_idx on public.checkout_spike_stock (branch_id);
 
 create function public.custom_access_token_hook(event jsonb)
 returns jsonb
@@ -159,30 +125,16 @@ set search_path = ''
 as $$ select nullif(auth.jwt() ->> 'branch_id', '')::uuid $$;
 
 alter table public.branches enable row level security;
-alter table public.settings enable row level security;
-alter table public.audit_logs enable row level security;
 alter table public.checkout_spike_requests enable row level security;
+alter table public.checkout_spike_stock enable row level security;
 
 create policy branches_select_own on public.branches
   for select to authenticated
   using (id = (select public.jwt_branch()) or (select public.jwt_role()) = 'owner');
-create policy settings_select_scope on public.settings
-  for select to authenticated
-  using (
-    branch_id = (select public.jwt_branch())
-    or (branch_id is null and (select public.jwt_role()) = 'owner')
-    or (select public.jwt_role()) = 'owner'
-  );
-create policy audit_logs_select_owner on public.audit_logs
-  for select to authenticated
-  using ((select public.jwt_role()) = 'owner');
-
-revoke all on public.branches, public.profiles, public.user_roles, public.settings,
-  public.audit_logs, public.checkout_spike_requests from anon, authenticated;
-grant select on public.branches, public.profiles, public.user_roles, public.settings,
-  public.audit_logs to authenticated;
+revoke all on public.branches, public.profiles, public.user_roles,
+  public.checkout_spike_requests, public.checkout_spike_stock from anon, authenticated;
+grant select on public.branches to authenticated;
 grant execute on function public.jwt_role(), public.jwt_branch() to authenticated;
-revoke update, delete on public.audit_logs from anon, authenticated;
 
 create function public.checkout_sale(p_payload jsonb, p_idempotency_key uuid)
 returns jsonb
@@ -195,12 +147,16 @@ declare
   request_branch uuid := public.jwt_branch();
   request_role text := public.jwt_role();
   request_row public.checkout_spike_requests%rowtype;
+  product_id uuid;
+  requested_quantity integer;
+  available_quantity integer;
+  checkout_result jsonb;
 begin
   if request_user is null or request_branch is null then
-    raise exception 'An authenticated branch session is required';
+    return pg_catalog.jsonb_build_object('ok', false, 'error', 'An authenticated branch session is required');
   end if;
-  if request_role not in ('cashier', 'pharmacist', 'manager', 'owner') then
-    raise exception 'Role is not allowed to sell';
+  if coalesce(request_role, '') not in ('cashier', 'pharmacist', 'manager', 'owner') then
+    return pg_catalog.jsonb_build_object('ok', false, 'error', 'Role is not allowed to sell');
   end if;
   if not exists (
     select 1 from public.profiles as pr
@@ -210,33 +166,70 @@ begin
       and ur.role = request_role
       and (ur.branch_id = request_branch or (ur.role = 'owner' and ur.branch_id is null))
   ) then
-    raise exception 'Active branch role is required';
+    return pg_catalog.jsonb_build_object('ok', false, 'error', 'Active branch role is required');
   end if;
   if p_idempotency_key is null or p_payload is null then
-    raise exception 'Payload and idempotency key are required';
+    return pg_catalog.jsonb_build_object('ok', false, 'error', 'Payload and idempotency key are required');
   end if;
 
-  insert into public.checkout_spike_requests (
-    branch_id, cashier_id, idempotency_key, payload, result
-  ) values (
-    request_branch,
-    request_user,
-    p_idempotency_key,
-    p_payload,
-    pg_catalog.jsonb_build_object('status', 'spike_recorded', 'idempotency_key', p_idempotency_key)
-  ) on conflict (idempotency_key) do nothing;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_idempotency_key::text, 0));
 
   select * into request_row
   from public.checkout_spike_requests
   where idempotency_key = p_idempotency_key;
 
-  if request_row.branch_id <> request_branch
-     or request_row.cashier_id <> request_user
-     or request_row.payload <> p_payload then
-    raise exception 'Idempotency key was already used for a different request';
+  if found then
+    if request_row.branch_id <> request_branch
+       or request_row.cashier_id <> request_user
+       or request_row.payload <> p_payload then
+      return pg_catalog.jsonb_build_object('ok', false, 'error', 'Idempotency key was already used for a different request');
+    end if;
+    return request_row.result;
   end if;
 
-  return request_row.result;
+  begin
+    product_id := (p_payload ->> 'product_id')::uuid;
+    requested_quantity := (p_payload ->> 'quantity')::integer;
+  exception when others then
+    return pg_catalog.jsonb_build_object('ok', false, 'error', 'Payload must include a product_id and positive integer quantity');
+  end;
+
+  if requested_quantity is null or requested_quantity < 1 then
+    return pg_catalog.jsonb_build_object('ok', false, 'error', 'Quantity must be a positive integer');
+  end if;
+
+  select stock.quantity into available_quantity
+  from public.checkout_spike_stock as stock
+  where stock.branch_id = request_branch
+    and stock.product_id = product_id
+  for update;
+
+  if not found or available_quantity < requested_quantity then
+    return pg_catalog.jsonb_build_object('ok', false, 'error', 'Insufficient stock');
+  end if;
+
+  update public.checkout_spike_stock as stock
+  set quantity = stock.quantity - requested_quantity
+  where stock.branch_id = request_branch
+    and stock.product_id = product_id;
+
+  checkout_result := pg_catalog.jsonb_build_object(
+    'ok', true,
+    'status', 'spike_recorded',
+    'idempotency_key', p_idempotency_key,
+    'remaining_quantity', available_quantity - requested_quantity
+  );
+
+  insert into public.checkout_spike_requests (
+    branch_id, cashier_id, idempotency_key, payload, result
+  ) values (
+    request_branch, request_user, p_idempotency_key, p_payload, checkout_result
+  );
+
+  -- Keep the inventory row locked long enough for the pgTAP concurrency test
+  -- to overlap a second independent database session.
+  perform pg_catalog.pg_sleep(1);
+  return checkout_result;
 end;
 $$;
 
@@ -244,4 +237,4 @@ revoke all on function public.checkout_sale(jsonb, uuid) from public, anon;
 grant execute on function public.checkout_sale(jsonb, uuid) to authenticated;
 
 comment on function public.checkout_sale(jsonb, uuid) is
-  'Phase 0 spike only: proves authenticated role checks and idempotent concurrent requests; does not create a sale or update money or stock.';
+  'Phase 0 only: atomic inventory reservation and idempotency concurrency stub. It does not create a sale or handle money.';

@@ -2,8 +2,11 @@ import {
   Activity,
   Building2,
   LayoutDashboard,
+  PackageSearch,
+  ShoppingCart,
   Settings2,
   UsersRound,
+  Warehouse,
   type LucideIcon,
 } from "lucide-react";
 import { hasPermission, type AppRole, type Permission } from "@/lib/permissions";
@@ -17,17 +20,20 @@ export type NavItem = {
 
 export const navItems: NavItem[] = [
   { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
+  { label: "Products", href: "/products", icon: PackageSearch, permission: "product.read" },
   { label: "Branches", href: "/branches", icon: Building2, permission: "branch.manage" },
   { label: "Team and access", href: "/users", icon: UsersRound, permission: "user.manage" },
   { label: "Settings", href: "/settings", icon: Settings2, permission: "settings.manage" },
 ];
 
 export const comingSoonItems: NavItem[] = [
+  { label: "Inventory", href: "/inventory", icon: Warehouse, permission: "stock.read" },
+  { label: "Purchasing", href: "/purchasing", icon: ShoppingCart, permission: "po.manage" },
   { label: "Point of sale", href: "/pos", icon: Activity, permission: "pos.sell" },
 ];
 
 export function visibleNavItems(role: AppRole) {
-  return navItems.filter((item) => !item.permission || role === "owner");
+  return navItems.filter((item) => !item.permission || hasPermission(role, item.permission));
 }
 
 export function visibleComingSoonItems(role: AppRole) {
