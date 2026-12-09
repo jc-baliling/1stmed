@@ -4,9 +4,16 @@ import { useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { CustomerPicker } from "@/features/compliance/customer-forms";
 import { toCentavos } from "@/lib/money";
 import { createCartStore, type CartLine } from "./cart-store";
 import { sellUnits, type CatalogProduct, type SellUnit } from "./catalog";
+import {
+  ControlledIdentityDialog,
+  LinkPrescriptionDialog,
+  PharmacistPinDialog,
+  type ClinicalSettings,
+} from "./clinical-dialogs";
 import { PaymentDialog, PosMoney } from "./payment-dialog";
 import { priceCart, type PricingRules } from "./pricing";
 import { ReceiptPrinter } from "./receipt-printer";
@@ -16,6 +23,7 @@ import { terminalDb } from "./terminal-db";
 import { TerminalDialog } from "./terminal-dialog";
 import type { CartPayload, CompletedSale, HeldPayload } from "./terminal-schema";
 import { useCatalog } from "./use-catalog";
+import { useClinicalCart } from "./use-clinical-cart";
 import { useTerminalKeys } from "./use-terminal-keys";
 
 type Eligibility = { type: "senior" | "pwd"; id: string };
@@ -30,6 +38,7 @@ type Props = {
   config: RegisterConfig;
   initialHeldCount: number;
   needsPin: boolean;
+  clinicalSettings: ClinicalSettings;
 };
 const field = "h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-sm";
 
@@ -94,7 +103,6 @@ function ProductResult({
   add(unit: SellUnit): void;
   multiplier: number;
 }) {
-  const restricted = product.rx_class !== "otc" || product.requires_pharmacist;
   return (
     <li className="space-y-2 rounded-lg border bg-card p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -146,7 +154,7 @@ function ProductResult({
             type="button"
             variant="outline"
             key={unit.id ?? "base"}
-            disabled={restricted || onHand < unit.factor * multiplier}
+            disabled={onHand < unit.factor * multiplier}
             aria-label={`Add ${product.brand_name}, ${unit.name}`}
             onClick={() => add(unit)}
           >
@@ -292,11 +300,18 @@ export function Terminal({
   config,
   initialHeldCount,
   needsPin,
+  clinicalSettings,
 }: Props) {
   const catalogScope = `${user}:${branch}`;
   const catalog = useCatalog(catalogScope, branch);
   const store = useCart(`${catalogScope}:${shift}`);
   const cart = useStore(store);
+  const clinical = useClinicalCart(branch, cart.lines, clinicalSettings, cart.invalidateAttempt);
+  const [clinicalDialog, setClinicalDialog] = useState<
+    "customer" | "pharmacist" | "controlled" | null
+  >(null);
+  const [rxLineId, setRxLineId] = useState<string | null>(null);
+  const rxLine = cart.lines.find((line) => line.lineId === rxLineId);
   const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -399,10 +414,6 @@ export function Terminal({
     time === null ? 0 : Math.max(0, Math.floor((time - Date.parse(openedAt)) / 60_000));
 
   function add(product: CatalogProduct, unit = sellUnits(product)[0]) {
-    if (product.rx_class !== "otc" || product.requires_pharmacist) {
-      setMessage("This item requires prescription or pharmacist verification.");
-      return;
-    }
     const started = performance.now();
     if (!cart.add(product, unit, multiplier, catalog.getStock(product).on_hand)) {
       setMessage("There is not enough stock for that quantity.");
@@ -413,6 +424,7 @@ export function Terminal({
     setMessage("");
     setQuery("");
     search.current?.focus();
+    if (product.rx_class !== "otc") setRxLineId(store.getState().selection);
   }
   function scan(code: string) {
     const product =
@@ -459,10 +471,16 @@ export function Terminal({
     };
   }
   function openPayment() {
-    if (!cart.lines.length || !online || !cart.ready) return;
+    if (!cart.lines.length || !online || !cart.ready || clinical.blocked) return;
+    const base = heldPayload();
     const payload: CartPayload = {
-      ...heldPayload(),
+      ...base,
       branch_id: branch,
+      customer_id: clinical.customer?.id,
+      items: base.items.map((item, index) => ({
+        ...item,
+        ...clinical.compliance(cart.lines[index]),
+      })),
       discounts: eligibility ? [{ type: eligibility.type, id_no: eligibility.id }] : [],
     };
     setPayment({
@@ -477,7 +495,7 @@ export function Terminal({
     return payload.items.flatMap((item) => {
       const product = index.byId.get(item.product_id);
       const unit = product && sellUnits(product).find((choice) => choice.id === item.unit_id);
-      if (!product || !unit || product.rx_class !== "otc" || product.requires_pharmacist) return [];
+      if (!product || !unit) return [];
       const manualDiscount = item.manual_discount && {
         type: item.manual_discount.type,
         value:
@@ -494,6 +512,8 @@ export function Terminal({
           qty: item.qty,
           vatType: product.vat_type,
           seniorEligible: product.senior_pwd_eligible,
+          rxClass: product.rx_class,
+          requiresPharmacist: product.requires_pharmacist,
           manualDiscount,
         },
       ];
@@ -503,10 +523,14 @@ export function Terminal({
   useTerminalKeys({
     search,
     scan,
-    modal: !!(discountOpen || payment || completed || tool),
+    modal: !!(discountOpen || payment || completed || tool || clinicalDialog || rxLine),
     hotkey(key) {
       if (key === "F2") {
         search.current?.focus();
+        return true;
+      }
+      if (key === "F4") {
+        setClinicalDialog("customer");
         return true;
       }
       if (key === "F6" && cart.lines.length) {
@@ -685,8 +709,11 @@ export function Terminal({
           </ul>
         </section>
         <section aria-label="Cart" className="space-y-3 rounded-xl border bg-card p-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-heading text-lg font-semibold">Cart</h2>
+            <Button type="button" variant="outline" onClick={() => setClinicalDialog("customer")}>
+              {clinical.customer?.name ?? "Customer"} <Kbd>F4</Kbd>
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -702,63 +729,164 @@ export function Terminal({
             </p>
           )}
           <ul className="max-h-[40vh] divide-y overflow-y-auto">
-            {cart.lines.map((line, index) => (
-              <li
-                key={line.lineId}
-                className={`flex flex-wrap items-center justify-between gap-2 p-2 ${line.lineId === cart.selection ? "bg-muted/50" : ""}`}
-              >
-                <button
-                  type="button"
-                  className="min-w-24 flex-1 text-start text-sm"
-                  onClick={() => cart.select(line.lineId)}
+            {cart.lines.map((line, index) => {
+              const lineWarnings = clinical.warnings.filter(
+                (warning) => warning.item_index === index,
+              );
+              const allergy = lineWarnings.filter((warning) => warning.code === "allergy");
+              const expiry = lineWarnings.find((warning) => warning.code === "near_expiry");
+              return (
+                <li
+                  key={line.lineId}
+                  className={`flex flex-wrap items-center justify-between gap-2 p-2 ${line.lineId === cart.selection ? "bg-muted/50" : ""}`}
                 >
-                  <span className="block font-medium">{line.name}</span>
-                  <span className="text-muted-foreground">
-                    {line.unit.name} · <PosMoney value={line.unit.price} />
-                  </span>
-                </button>
-                <div className="flex items-center gap-2 text-sm">
-                  <Button
+                  <button
                     type="button"
-                    variant="outline"
-                    size="icon-sm"
-                    aria-label={`Decrease ${line.name} quantity`}
-                    disabled={line.qty <= 1}
-                    onClick={() => change(line, line.qty - 1)}
+                    className="min-w-24 flex-1 text-start text-sm"
+                    onClick={() => cart.select(line.lineId)}
                   >
-                    −
-                  </Button>
-                  <span
-                    aria-label={`Quantity ${line.qty}`}
-                    className="min-w-5 text-center tabular-nums"
-                  >
-                    {line.qty}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon-sm"
-                    aria-label={`Increase ${line.name} quantity`}
-                    onClick={() => change(line, line.qty + 1)}
-                  >
-                    +
-                  </Button>
-                  <span className="min-w-16 text-end">
-                    <PosMoney value={pricing.lines[index].grandTotal} />
-                  </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Remove ${line.name}`}
-                    onClick={() => remove(line)}
-                  >
-                    Remove
-                  </Button>
-                </div>
-              </li>
-            ))}
+                    <span className="block font-medium">{line.name}</span>
+                    <span className="text-muted-foreground">
+                      {line.unit.name} · <PosMoney value={line.unit.price} />
+                    </span>
+                  </button>
+                  <div className="flex items-center gap-2 text-sm">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label={`Decrease ${line.name} quantity`}
+                      disabled={line.qty <= 1}
+                      onClick={() => change(line, line.qty - 1)}
+                    >
+                      −
+                    </Button>
+                    <span
+                      aria-label={`Quantity ${line.qty}`}
+                      className="min-w-5 text-center tabular-nums"
+                    >
+                      {line.qty}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label={`Increase ${line.name} quantity`}
+                      onClick={() => change(line, line.qty + 1)}
+                    >
+                      +
+                    </Button>
+                    <span className="min-w-16 text-end">
+                      <PosMoney value={pricing.lines[index].grandTotal} />
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Remove ${line.name}`}
+                      onClick={() => remove(line)}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                  {(line.rxClass === "rx" || line.rxClass === "controlled") && (
+                    <div className="flex w-full items-center justify-between gap-2 text-xs">
+                      <span
+                        className={
+                          clinical.validLink(line)
+                            ? "text-success-700 dark:text-success-300"
+                            : "text-destructive"
+                        }
+                      >
+                        {clinical.validLink(line)
+                          ? `${clinical.links[line.lineId].number} · ${clinicalSettings.licensed || clinical.pharmacist ? "Rx linked" : "Awaiting pharmacist"}`
+                          : "Needs prescription"}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setRxLineId(line.lineId)}
+                      >
+                        Link Rx
+                      </Button>
+                    </div>
+                  )}
+                  {!!allergy.length && (
+                    <div className="w-full space-y-1 rounded bg-destructive/10 p-2 text-sm text-destructive">
+                      <p className="font-medium">
+                        Allergy ·{" "}
+                        {allergy
+                          .map(
+                            (entry) =>
+                              `${entry.ingredient_name ?? "Ingredient"} (${entry.severity ?? "reported"})`,
+                          )
+                          .join(", ")}
+                      </p>
+                      <label className="grid gap-1">
+                        Acknowledgment reason
+                        <input
+                          className={field}
+                          maxLength={1000}
+                          value={clinical.acknowledgments[line.lineId]?.allergy ?? ""}
+                          onChange={(event) =>
+                            clinical.acknowledge(line.lineId, { allergy: event.target.value })
+                          }
+                        />
+                      </label>
+                    </div>
+                  )}
+                  {expiry && (
+                    <label className="flex w-full items-center gap-2 rounded bg-warning-50 p-2 text-sm text-warning-700 dark:bg-warning-500/15 dark:text-warning-300">
+                      <input
+                        type="checkbox"
+                        checked={clinical.acknowledgments[line.lineId]?.expiry ?? false}
+                        onChange={(event) =>
+                          clinical.acknowledge(line.lineId, { expiry: event.target.checked })
+                        }
+                      />{" "}
+                      Near expiry · Customer informed
+                    </label>
+                  )}
+                </li>
+              );
+            })}
           </ul>
+          {clinical.needsPharmacist && !clinicalSettings.licensed && (
+            <Button type="button" variant="outline" onClick={() => setClinicalDialog("pharmacist")}>
+              {clinical.pharmacist ? "Change pharmacist" : "Confirm pharmacist"}
+            </Button>
+          )}
+          {clinical.needsControlled && (
+            <Button type="button" variant="outline" onClick={() => setClinicalDialog("controlled")}>
+              {clinical.controlled
+                ? "Edit controlled prescription details"
+                : "Enter controlled prescription details"}
+            </Button>
+          )}
+          {clinical.needsCounseling && (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={clinical.counseled}
+                onChange={(event) => clinical.setCounseled(event.target.checked)}
+              />{" "}
+              Counseling provided
+            </label>
+          )}
+          {clinical.checking && (
+            <p role="status" className="text-xs text-muted-foreground">
+              Checking checkout warnings…
+            </p>
+          )}
+          {clinical.error && (
+            <div className="flex items-center gap-2 text-sm text-destructive">
+              <p role="alert">{clinical.error}</p>
+              <Button type="button" variant="outline" size="sm" onClick={clinical.retry}>
+                Retry
+              </Button>
+            </div>
+          )}
           {!!cart.lines.length && (
             <label className="grid gap-1 text-sm">
               Sale notes
@@ -811,7 +939,7 @@ export function Terminal({
               type="button"
               size="lg"
               className="h-12 flex-1"
-              disabled={!cart.lines.length || !online || !cart.ready}
+              disabled={!cart.lines.length || !online || !cart.ready || clinical.blocked}
               onClick={openPayment}
             >
               Pay <Kbd>F9</Kbd>
@@ -820,6 +948,9 @@ export function Terminal({
         </section>
       </div>
       <footer className="flex flex-wrap gap-3 border-t pt-3 text-xs text-muted-foreground">
+        <span>
+          <Kbd>F4</Kbd> Customer
+        </span>
         <span>
           <Kbd>F2</Kbd> Search
         </span>
@@ -856,13 +987,77 @@ export function Terminal({
           attempt={payment.key}
           register={register}
           recover={payment.recover}
+          clinical={{
+            pharmacist: clinical.pharmacist,
+            counseling_done: clinical.counseled,
+            controlled: clinical.controlled ?? undefined,
+          }}
           onClose={() => setPayment(null)}
           onSale={(sale) => {
             cart.clear();
+            clinical.reset();
             setEligibility(null);
             setPayment(null);
             setCompleted(sale);
             catalog.refreshStock();
+          }}
+        />
+      )}
+      {clinicalDialog === "customer" && (
+        <TerminalDialog title="Choose customer" onClose={() => setClinicalDialog(null)}>
+          <CustomerPicker
+            selected={clinical.customer}
+            onChoose={(choice) => {
+              clinical.chooseCustomer(choice);
+              setClinicalDialog(null);
+            }}
+          />
+          {clinical.customer && (
+            <Button
+              className="mt-3"
+              type="button"
+              variant="outline"
+              onClick={() => {
+                clinical.chooseCustomer(null);
+                setClinicalDialog(null);
+              }}
+            >
+              Remove customer
+            </Button>
+          )}
+        </TerminalDialog>
+      )}
+      {rxLine && (
+        <LinkPrescriptionDialog
+          line={rxLine}
+          customer={clinical.customer}
+          setCustomer={clinical.chooseCustomer}
+          branch={branch}
+          settings={clinicalSettings}
+          close={() => setRxLineId(null)}
+          complete={(link) => {
+            clinical.link(rxLine.lineId, link);
+            setRxLineId(null);
+          }}
+        />
+      )}
+      {clinicalDialog === "pharmacist" && (
+        <PharmacistPinDialog
+          close={() => setClinicalDialog(null)}
+          confirm={(value) => {
+            clinical.confirmPharmacist(value);
+            setClinicalDialog(null);
+          }}
+        />
+      )}
+      {clinicalDialog === "controlled" && (
+        <ControlledIdentityDialog
+          choices={clinicalSettings.idTypes}
+          value={clinical.controlled}
+          close={() => setClinicalDialog(null)}
+          confirm={(value) => {
+            clinical.setControlled(value);
+            setClinicalDialog(null);
           }}
         />
       )}
@@ -873,6 +1068,7 @@ export function Terminal({
           onClose={() => setTool(null)}
           onHeld={() => {
             cart.clear();
+            clinical.reset();
             setEligibility(null);
             setHeldCount(heldCount + 1);
             setTool(null);
@@ -887,6 +1083,7 @@ export function Terminal({
           onClose={() => setTool(null)}
           onResume={(id, payload) => {
             const lines = restoreLines(payload);
+            clinical.reset();
             cart.restore({ lines, notes: payload.notes, saleAttemptKey: null, heldCartId: id });
             setHeldCount(Math.max(0, heldCount - 1));
             setTool(null);

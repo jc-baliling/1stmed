@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   PackageSearch,
   Receipt,
+  ClipboardList,
   ShoppingCart,
   Settings2,
   UsersRound,
@@ -25,6 +26,8 @@ export const navItems: NavItem[] = [
   { label: "Inventory", href: "/inventory", icon: Warehouse, permission: "stock.read" },
   { label: "POS", href: "/pos", icon: Activity, permission: "pos.sell" },
   { label: "Sales", href: "/sales", icon: Receipt, permission: "sale.read" },
+  { label: "Customers", href: "/customers", icon: UsersRound, permission: "customer.read" },
+  { label: "Prescriptions", href: "/prescriptions", icon: ClipboardList, permission: "rx.capture" },
   { label: "Purchasing", href: "/purchasing", icon: ShoppingCart, permission: "po.manage" },
   { label: "Branches", href: "/branches", icon: Building2, permission: "branch.manage" },
   { label: "Team and access", href: "/users", icon: UsersRound, permission: "user.manage" },
@@ -36,6 +39,13 @@ export const navItems: NavItem[] = [
     permission: "register.manage",
   },
   { label: "POS and receipts", href: "/settings/pos", icon: Settings2, permission: "settings.pos" },
+  {
+    label: "Pharmacist licensing",
+    href: "/settings/users",
+    icon: ClipboardList,
+    permission: "pharmacist.license.manage",
+  },
+  { label: "Audit log", href: "/settings/audit", icon: ClipboardList, permission: "audit.read" },
 ];
 
 export function visibleNavItems(role: AppRole) {

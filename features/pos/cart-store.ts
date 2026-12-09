@@ -10,6 +10,8 @@ export type CartLine = {
   qty: number;
   vatType: PricingLine["vatType"];
   seniorEligible: boolean;
+  rxClass?: CatalogProduct["rx_class"];
+  requiresPharmacist?: boolean;
   manualDiscount?: PricingLine["manual"];
 };
 
@@ -31,6 +33,7 @@ type Cart = SavedCart & {
   discount(id: string, value: CartLine["manualDiscount"]): void;
   setNotes(notes: string): void;
   ensureAttempt(): string;
+  invalidateAttempt(): void;
   clear(): void;
 };
 
@@ -45,14 +48,7 @@ export function createCartStore() {
       set({ ...(cart ?? emptyCart), ready: true, selection: cart?.lines[0]?.lineId ?? null }),
     add(product, unit, qty, onHand) {
       const { lines, ready } = get();
-      if (
-        !ready ||
-        !Number.isSafeInteger(qty) ||
-        qty < 1 ||
-        product.rx_class !== "otc" ||
-        product.requires_pharmacist
-      )
-        return false;
+      if (!ready || !Number.isSafeInteger(qty) || qty < 1) return false;
       const siblingLines = lines.filter((line) => line.productId === product.id);
       const used = siblingLines.reduce((total, line) => total + line.qty * line.unit.factor, 0);
       if (used + qty * unit.factor > onHand) return false;
@@ -72,6 +68,8 @@ export function createCartStore() {
           qty,
           vatType: product.vat_type,
           seniorEligible: product.senior_pwd_eligible,
+          rxClass: product.rx_class,
+          requiresPharmacist: product.requires_pharmacist,
         };
         set({ lines: [...lines, entry], selection: entry.lineId, saleAttemptKey: null });
       }
@@ -114,6 +112,7 @@ export function createCartStore() {
       set({ saleAttemptKey: id });
       return id;
     },
+    invalidateAttempt: () => set({ saleAttemptKey: null }),
     clear: () => set({ ...emptyCart, selection: null }),
   }));
 }

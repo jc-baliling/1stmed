@@ -69,7 +69,7 @@ describe("POS catalog and cart", () => {
     expect(second.getState().ensureAttempt()).not.toBe(attempt);
   });
 
-  it("blocks restricted items at the cart boundary", () => {
+  it("retains clinical requirements on restricted cart lines", () => {
     const cart = createCartStore();
     cart.getState().restore();
     for (const restricted of [
@@ -77,7 +77,12 @@ describe("POS catalog and cart", () => {
       { ...product, rx_class: "controlled" as const },
       { ...product, requires_pharmacist: true },
     ]) {
-      expect(cart.getState().add(restricted, sellUnits(product)[0], 1, 25)).toBe(false);
+      cart.getState().clear();
+      expect(cart.getState().add(restricted, sellUnits(product)[0], 1, 25)).toBe(true);
+      expect(cart.getState().lines[0]).toMatchObject({
+        rxClass: restricted.rx_class,
+        requiresPharmacist: restricted.requires_pharmacist,
+      });
     }
   });
 });

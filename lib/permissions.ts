@@ -8,11 +8,18 @@ export type Permission =
   | "cash.move"
   | "discount.manual"
   | "customer.read"
+  | "customer.create"
   | "customer.manage"
+  | "rx.capture"
+  | "rx.read"
   | "discount.manual.low"
   | "discount.manual.high"
   | "rx.verify"
   | "controlled.dispense"
+  | "controlled.register.read"
+  | "prescriber.manage"
+  | "pharmacist.license.manage"
+  | "audit.read"
   | "counseling.log"
   | "product.read"
   | "product.manage"
@@ -48,6 +55,8 @@ const cashierPermissions: Permission[] = [
   "sale.void",
   "sale.refund",
   "customer.read",
+  "customer.create",
+  "rx.capture",
   "product.read",
   "stock.read",
   "discount.manual.low",
@@ -56,7 +65,10 @@ const cashierPermissions: Permission[] = [
 const pharmacistPermissions: Permission[] = [
   ...cashierPermissions,
   "rx.verify",
+  "rx.read",
   "controlled.dispense",
+  "controlled.register.read",
+  "prescriber.manage",
   "counseling.log",
   "customer.manage",
 ];
@@ -78,6 +90,8 @@ const managerPermissions: Permission[] = [
     ...pharmacistPermissions,
     ...inventoryPermissions,
     "register.manage",
+    "pharmacist.license.manage",
+    "audit.read",
     "settings.pos",
     "price.override",
     "discount.manual.high",

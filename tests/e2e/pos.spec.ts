@@ -93,9 +93,11 @@ test("a development cashier can scan, hold a cart, sell, refund, and close a shi
 
   await search.fill("POS-LOAD-00003");
   await search.press("Enter");
-  await expect(
-    page.getByText("This item requires prescription or pharmacist verification."),
-  ).toBeVisible();
+  const prescription = page.getByRole("dialog", { name: /Prescription ·/u });
+  await expect(prescription).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(cart.getByText("Needs prescription", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Pay/u })).toBeDisabled();
   await page.keyboard.press("F10");
   const recent = page.getByRole("dialog", { name: "Recent sales" });
   const firstSale = recent.getByRole("article").first();

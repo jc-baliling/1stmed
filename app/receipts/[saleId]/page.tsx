@@ -44,6 +44,9 @@ const receiptSchema = z.object({
       id: z.uuid(),
       product_name_snapshot: z.string(),
       unit_name: z.string(),
+      rx_no: z.string().nullish(),
+      pharmacist_name: z.string().nullish(),
+      pharmacist_prc_no: z.string().nullish(),
       qty: z.number(),
       product_id: z.uuid(),
       base_qty: z.number(),
@@ -162,14 +165,27 @@ async function Receipt({ params, searchParams }: Props) {
   }
   const sold = new Map<
     string,
-    { name: string; unit: string; price: number; quantity: number; total: number }
+    {
+      name: string;
+      unit: string;
+      price: number;
+      quantity: number;
+      total: number;
+      clinical: string[];
+    }
   >();
   for (const line of receipt.lines) {
+    const clinical = [
+      line.rx_no && `Rx ${line.rx_no}`,
+      line.pharmacist_name && `Pharmacist ${line.pharmacist_name}`,
+      line.pharmacist_prc_no && `PRC ${line.pharmacist_prc_no}`,
+    ].filter((value): value is string => Boolean(value));
     const key = JSON.stringify([
       line.product_id,
       line.unit_name,
       line.unit_price,
       line.conversion_factor,
+      clinical,
     ]);
     const group = sold.get(key);
     if (group) {
@@ -182,6 +198,7 @@ async function Receipt({ params, searchParams }: Props) {
         price: line.unit_price,
         quantity: line.qty,
         total: line.line_total,
+        clinical,
       });
   }
   const summary = [
@@ -227,6 +244,9 @@ async function Receipt({ params, searchParams }: Props) {
         {[...sold].map(([key, line]) => (
           <li key={key}>
             <p>{line.name}</p>
+            {line.clinical.map((detail) => (
+              <p key={detail}>{detail}</p>
+            ))}
             <div className="flex justify-between gap-2">
               <span>
                 {line.quantity} {line.unit} × <Cash amount={line.price} />

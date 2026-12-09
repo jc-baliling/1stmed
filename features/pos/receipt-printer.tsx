@@ -39,6 +39,9 @@ const printData = z.object({
       product_id: z.uuid(),
       product_name_snapshot: z.string(),
       unit_name: z.string(),
+      rx_no: z.string().nullish(),
+      pharmacist_name: z.string().nullish(),
+      pharmacist_prc_no: z.string().nullish(),
       qty: z.number(),
       unit_price: z.number(),
       line_total: z.number(),
@@ -74,10 +77,15 @@ function receiptLines(receipt: z.infer<typeof printData>): PrintLine[] {
   if (receipt.status === "voided") lines.push({ text: "VOID", align: "center", bold: true });
   const groups = new Map<
     string,
-    { name: string; unit: string; qty: number; total: number; price: number }
+    { name: string; unit: string; qty: number; total: number; price: number; clinical: string[] }
   >();
   for (const item of receipt.lines) {
-    const key = JSON.stringify([item.product_id, item.unit_name, item.unit_price]);
+    const clinical = [
+      item.rx_no && `Rx ${item.rx_no}`,
+      item.pharmacist_name && `Pharmacist ${item.pharmacist_name}`,
+      item.pharmacist_prc_no && `PRC ${item.pharmacist_prc_no}`,
+    ].filter((value): value is string => Boolean(value));
+    const key = JSON.stringify([item.product_id, item.unit_name, item.unit_price, clinical]);
     const prior = groups.get(key);
     if (prior) {
       prior.qty += item.qty;
@@ -89,13 +97,13 @@ function receiptLines(receipt: z.infer<typeof printData>): PrintLine[] {
         qty: item.qty,
         total: item.line_total,
         price: item.unit_price,
+        clinical,
       });
   }
   for (const item of groups.values()) {
-    lines.push(
-      { text: item.name },
-      { text: `${item.qty} ${item.unit} x ${money(item.price)}   ${money(item.total)}` },
-    );
+    lines.push({ text: item.name }, ...item.clinical.map((text) => ({ text })), {
+      text: `${item.qty} ${item.unit} x ${money(item.price)}   ${money(item.total)}`,
+    });
   }
   const { totals } = receipt;
   lines.push(

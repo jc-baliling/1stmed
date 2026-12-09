@@ -17,6 +17,7 @@ import {
   saleActionForm,
   type CartPayload,
   type CompletedSale,
+  type CheckoutPayload,
   type PaymentMethod,
   type SalePayment,
 } from "./terminal-schema";
@@ -36,6 +37,7 @@ export function PaymentDialog({
   recover,
   onClose,
   onSale,
+  clinical,
 }: {
   payload: CartPayload;
   localTotal: number;
@@ -44,6 +46,7 @@ export function PaymentDialog({
   recover: boolean;
   onClose(): void;
   onSale(sale: CompletedSale): void;
+  clinical?: Pick<CheckoutPayload, "pharmacist" | "counseling_done" | "controlled">;
 }) {
   const [total, setTotal] = useState<number | null>(null);
   const [warning, setWarning] = useState("");
@@ -148,6 +151,7 @@ export function PaymentDialog({
       const result = await completeSale(
         saleActionForm({
           ...payload,
+          ...clinical,
           payments,
           approver: needsApproval ? { user_id: approverId, pin } : undefined,
         }),

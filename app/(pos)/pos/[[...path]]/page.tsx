@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { io } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { z } from "zod";
@@ -21,6 +22,8 @@ import {
 } from "@/features/pos/shift-forms";
 import { shiftReportSchema, type ShiftReport } from "@/features/pos/shift-schema";
 import { requirePermission, type UserAccess } from "@/lib/auth/access";
+import { hasPermission } from "@/lib/permissions";
+import { branchDateWithOffset } from "@/lib/time-zone";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -258,9 +261,22 @@ async function ShiftWorkspace({ params, searchParams }: PageProps) {
     );
   }
 
-  const [register, branch, vat, senior, nearExpiry, held] = await Promise.all([
+  const defaultCounseling = { rx: true, controlled: true, pharmacist_only_otc: false };
+  const defaultIdTypes = ["Passport", "Driver's license", "UMID", "PhilID", "Other government ID"];
+  const [
+    register,
+    branch,
+    vat,
+    senior,
+    nearExpiry,
+    held,
+    profile,
+    prescribers,
+    counseling,
+    idTypes,
+  ] = await Promise.all([
     supabase.from("registers").select("name, config").eq("id", shift.register_id).single(),
-    supabase.from("branches").select("name").eq("id", shift.branch_id).single(),
+    supabase.from("branches").select("name, timezone").eq("id", shift.branch_id).single(),
     supabase.rpc("get_setting", { p_key: "vat_rate", p_branch: shift.branch_id, p_default: 12 }),
     supabase.rpc("get_setting", {
       p_key: "senior_pwd",
@@ -276,6 +292,22 @@ async function ShiftWorkspace({ params, searchParams }: PageProps) {
       .from("held_carts")
       .select("id", { count: "exact", head: true })
       .eq("branch_id", shift.branch_id),
+    supabase
+      .from("profiles")
+      .select("is_licensed_pharmacist, prc_license_no")
+      .eq("id", access.userId)
+      .single(),
+    supabase.from("prescribers").select("id,name").eq("is_active", true).order("name"),
+    supabase.rpc("get_setting", {
+      p_key: "require_counseling",
+      p_branch: shift.branch_id,
+      p_default: defaultCounseling,
+    }),
+    supabase.rpc("get_setting", {
+      p_key: "controlled_id_types",
+      p_branch: shift.branch_id,
+      p_default: defaultIdTypes,
+    }),
   ]);
   const vatRate = posSettingSchemas.vat_rate.safeParse(vat.data);
   const seniorRules = posSettingSchemas.senior_pwd.safeParse(senior.data);
@@ -288,6 +320,7 @@ async function ShiftWorkspace({ params, searchParams }: PageProps) {
     !seniorRules.success
   )
     return <ShiftError />;
+  await io();
   return (
     <section className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -321,6 +354,21 @@ async function ShiftWorkspace({ params, searchParams }: PageProps) {
         config={registerConfigSchema.safeParse(register.data.config).data ?? defaultRegisterConfig}
         initialHeldCount={held.count ?? 0}
         needsPin={access.role !== "owner" && access.role !== "manager"}
+        clinicalSettings={{
+          licensed: !!(profile.data?.is_licensed_pharmacist && profile.data.prc_license_no?.trim()),
+          counseling:
+            z
+              .object({
+                rx: z.boolean(),
+                controlled: z.boolean(),
+                pharmacist_only_otc: z.boolean(),
+              })
+              .safeParse(counseling.data).data ?? defaultCounseling,
+          idTypes: z.array(z.string()).safeParse(idTypes.data).data ?? defaultIdTypes,
+          prescribers: prescribers.data ?? [],
+          today: branchDateWithOffset(new Date(), branch.data.timezone, 0),
+          canManagePrescribers: hasPermission(access.role, "prescriber.manage"),
+        }}
       />
     </section>
   );
