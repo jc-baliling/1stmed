@@ -1,0 +1,21 @@
+.paper58 {
+  max-width: 58mm;
+  page: receipt58;
+}
+.paper80 {
+  max-width: 80mm;
+  page: receipt80;
+}
+@page receipt58 {
+  size: 58mm auto;
+  margin: 0;
+}
+@page receipt80 {
+  size: 80mm auto;
+  margin: 0;
+}
+@media print {
+  :global(body) {
+    background: white;
+  }
+}

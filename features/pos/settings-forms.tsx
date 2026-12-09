@@ -1,5 +1,7 @@
 "use client";
 
+import { TestPrinter } from "./receipt-printer";
+
 import { Button } from "@/components/ui/button";
 import {
   ActionFeedback,
@@ -98,6 +100,7 @@ export function RegisterForm({ branch, register }: { branch: string; register?: 
           </Button>
         </form>
       )}
+      {register && <TestPrinter scope={register.id} config={config} />}
     </article>
   );
 }

@@ -7,6 +7,12 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Money } from "@/components/ui/money";
 import { getInventoryContext } from "@/features/inventory/queries";
 import {
+  defaultRegisterConfig,
+  posSettingSchemas,
+  registerConfigSchema,
+} from "@/features/pos/settings-schema";
+import { Terminal } from "@/features/pos/terminal";
+import {
   CashMovementForm,
   CloseShiftForm,
   DiscardHeldCartForm,
@@ -252,11 +258,36 @@ async function ShiftWorkspace({ params, searchParams }: PageProps) {
     );
   }
 
-  const [register, branch] = await Promise.all([
-    supabase.from("registers").select("name").eq("id", shift.register_id).single(),
+  const [register, branch, vat, senior, nearExpiry, held] = await Promise.all([
+    supabase.from("registers").select("name, config").eq("id", shift.register_id).single(),
     supabase.from("branches").select("name").eq("id", shift.branch_id).single(),
+    supabase.rpc("get_setting", { p_key: "vat_rate", p_branch: shift.branch_id, p_default: 12 }),
+    supabase.rpc("get_setting", {
+      p_key: "senior_pwd",
+      p_branch: shift.branch_id,
+      p_default: { enabled: true, rate: 20, vat_exempt: true },
+    }),
+    supabase.rpc("get_setting", {
+      p_key: "near_expiry_days",
+      p_branch: shift.branch_id,
+      p_default: 90,
+    }),
+    supabase
+      .from("held_carts")
+      .select("id", { count: "exact", head: true })
+      .eq("branch_id", shift.branch_id),
   ]);
-  if (register.error || branch.error) return <ShiftError />;
+  const vatRate = posSettingSchemas.vat_rate.safeParse(vat.data);
+  const seniorRules = posSettingSchemas.senior_pwd.safeParse(senior.data);
+  if (
+    register.error ||
+    branch.error ||
+    vat.error ||
+    senior.error ||
+    !vatRate.success ||
+    !seniorRules.success
+  )
+    return <ShiftError />;
   return (
     <section className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -271,6 +302,26 @@ async function ShiftWorkspace({ params, searchParams }: PageProps) {
         </Link>
       </header>
       <CashMovementForm shift={shift.id} />
+      <Terminal
+        key={shift.id}
+        user={access.userId}
+        branch={shift.branch_id}
+        register={shift.register_id}
+        shift={shift.id}
+        openedAt={shift.opened_at}
+        rules={{
+          vatRate: vatRate.data,
+          senior: {
+            enabled: seniorRules.data.enabled,
+            rate: seniorRules.data.rate,
+            vatExempt: seniorRules.data.vat_exempt,
+          },
+        }}
+        nearExpiry={z.number().int().nonnegative().safeParse(nearExpiry.data).data ?? 90}
+        config={registerConfigSchema.safeParse(register.data.config).data ?? defaultRegisterConfig}
+        initialHeldCount={held.count ?? 0}
+        needsPin={access.role !== "owner" && access.role !== "manager"}
+      />
     </section>
   );
 }
