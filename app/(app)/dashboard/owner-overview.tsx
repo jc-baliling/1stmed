@@ -1,4 +1,4 @@
-import Link from "next/link";
+﻿import Link from "next/link";
 import { io } from "next/cache";
 import {
   ArrowUpRight,
@@ -17,6 +17,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Money } from "@/components/ui/money";
+import { Button } from "@/components/ui/button";
 import { toCentavos } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 import { branchDateWithOffset, defaultBranchTimeZone } from "@/lib/time-zone";
@@ -34,76 +35,108 @@ const timeFormat = new Intl.DateTimeFormat("en-PH", {
 const linkClass =
   "inline-flex items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline";
 
-export async function OwnerOverview({ name }: { name: string }) {
+export async function OwnerOverview({
+  name,
+  requestedBranch,
+}: {
+  name: string;
+  requestedBranch?: string;
+}) {
   const client = await createClient();
   await io();
   const now = new Date();
   const day = branchDateWithOffset(now, defaultBranchTimeZone, 0);
   const nextDay = branchDateWithOffset(now, defaultBranchTimeZone, 1);
-  const [salesToday, lowStock, expiry, orders, branches, recentSales] = await Promise.all([
-    client
-      .from("sales")
-      .select("id", { count: "exact", head: true })
-      .neq("status", "voided")
-      .gte("completed_at", `${day}T00:00:00+08:00`)
-      .lt("completed_at", `${nextDay}T00:00:00+08:00`),
-    client
-      .from("v_low_stock")
-      .select("product_id,branch_id,brand_name,sku,on_hand,reorder_level", { count: "exact" })
-      .order("on_hand")
-      .order("brand_name")
-      .order("branch_id")
-      .order("product_id")
-      .limit(5),
-    client
-      .from("v_expiry_board")
-      .select("batch_id,branch_id,brand_name,batch_no,quantity,expiry_date,days_to_expiry", {
-        count: "exact",
-      })
-      .eq("bucket", "d30")
-      .order("days_to_expiry")
-      .order("batch_id")
-      .limit(5),
-    client
-      .from("purchase_orders")
-      .select("id", { count: "exact", head: true })
-      .in("status", ["sent", "partial"]),
-    client.from("branches").select("id, name, is_active").order("name"),
-    client
-      .from("sales")
-      .select("id, receipt_no, branch_id, completed_at, grand_total, status")
-      .order("completed_at", { ascending: false })
-      .order("id")
-      .limit(6),
+  const branches = await client.from("branches").select("id, name, is_active").order("name");
+  const selectedBranch = branches.data?.find((branch) => branch.id === requestedBranch);
+  const branchId = selectedBranch?.id;
+  const inventoryHref = (tab: string) =>
+    `/inventory?${new URLSearchParams({ tab, ...(branchId && { branch: branchId }) })}`;
+  const ordersHref = `/purchasing?${new URLSearchParams({ tab: "orders", ...(branchId && { branch: branchId }) })}`;
+  const salesHref = (today: boolean) => {
+    const query = new URLSearchParams({
+      ...(today && { from: day, to: day, excludeVoids: "1" }),
+      ...(branchId && { branch: branchId }),
+    });
+    return query.size ? `/sales?${query}` : "/sales";
+  };
+  const salesTodayQuery = client
+    .from("sales")
+    .select("id", { count: "exact", head: true })
+    .neq("status", "voided")
+    .gte("completed_at", `${day}T00:00:00+08:00`)
+    .lt("completed_at", `${nextDay}T00:00:00+08:00`);
+  const lowStockQuery = client
+    .from("v_low_stock")
+    .select("product_id,branch_id,brand_name,sku,on_hand,reorder_level", { count: "exact" })
+    .order("on_hand")
+    .order("brand_name")
+    .order("branch_id")
+    .order("product_id")
+    .limit(5);
+  const expiryQuery = client
+    .from("v_expiry_board")
+    .select("batch_id,branch_id,brand_name,batch_no,quantity,expiry_date,days_to_expiry", {
+      count: "exact",
+    })
+    .eq("bucket", "d30")
+    .order("days_to_expiry")
+    .order("batch_id")
+    .limit(5);
+  const ordersQuery = client
+    .from("purchase_orders")
+    .select("id", { count: "exact", head: true })
+    .in("status", ["sent", "partial"]);
+  const recentSalesQuery = client
+    .from("sales")
+    .select("id, receipt_no, branch_id, completed_at, grand_total, status")
+    .order("completed_at", { ascending: false })
+    .order("id")
+    .limit(6);
+  if (branchId) {
+    salesTodayQuery.eq("branch_id", branchId);
+    lowStockQuery.eq("branch_id", branchId);
+    expiryQuery.eq("branch_id", branchId);
+    ordersQuery.eq("branch_id", branchId);
+    recentSalesQuery.eq("branch_id", branchId);
+  }
+  const [salesToday, lowStock, expiry, orders, recentSales] = await Promise.all([
+    salesTodayQuery,
+    lowStockQuery,
+    expiryQuery,
+    ordersQuery,
+    recentSalesQuery,
   ]);
   const branchNames = new Map(branches.data?.map((branch) => [branch.id, branch.name]));
   const metrics = [
     {
-      label: "Sales today",
+      label: "Transactions today",
       result: salesToday,
       description: "Receipts excluding voids",
-      href: "/sales",
+      href: salesHref(true),
       icon: Receipt,
     },
     {
       label: "Low stock",
       result: lowStock,
-      description: "Product and branch combinations",
-      href: "/inventory?tab=low-stock",
+      description: branchId
+        ? "Products at or below reorder level"
+        : "Product and branch combinations at or below reorder level",
+      href: inventoryHref("low-stock"),
       icon: Boxes,
     },
     {
       label: "Expiring soon",
       result: expiry,
       description: "In-stock batches due within 30 days",
-      href: "/inventory?tab=expiry",
+      href: inventoryHref("expiry"),
       icon: CalendarClock,
     },
     {
       label: "Awaiting stock",
       result: orders,
       description: "Sent or partly received orders",
-      href: "/purchasing?tab=orders",
+      href: ordersHref,
       icon: ClipboardList,
     },
   ];
@@ -116,13 +149,37 @@ export async function OwnerOverview({ name }: { name: string }) {
             Owner overview
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Welcome, {name}. Here’s what’s happening across your branches.
+            Welcome, {name}. Showing statistics for {selectedBranch?.name ?? "all branches"}.
           </p>
         </div>
         <p className="text-sm text-muted-foreground">
           <time dateTime={day}>{dateFormat.format(now)}</time> · Philippine time
         </p>
       </header>
+
+      {branches.data && branches.data.length > 1 && (
+        <form action="/dashboard" className="flex flex-wrap items-end gap-2">
+          <label className="grid gap-1 text-sm font-medium">
+            Branch
+            <select
+              name="branch"
+              defaultValue={branchId ?? ""}
+              className="h-9 min-w-40 rounded-lg border border-border bg-background px-3 text-sm"
+            >
+              <option value="">All branches</option>
+              {branches.data.map((branch) => (
+                <option key={branch.id} value={branch.id}>
+                  {branch.name}
+                  {branch.is_active ? "" : " (inactive)"}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Button type="submit" variant="outline">
+            Apply
+          </Button>
+        </form>
+      )}
 
       <section
         aria-label="Workspace statistics"
@@ -161,7 +218,7 @@ export async function OwnerOverview({ name }: { name: string }) {
             </CardTitle>
             <CardDescription>Lowest stock at or below reorder level</CardDescription>
             <CardAction>
-              <Link href="/inventory" className={linkClass}>
+              <Link href={inventoryHref("overview")} className={linkClass}>
                 All inventory <ArrowUpRight aria-hidden="true" className="size-3.5" />
               </Link>
             </CardAction>
@@ -230,7 +287,7 @@ export async function OwnerOverview({ name }: { name: string }) {
             </CardTitle>
             <CardDescription>In-stock batches expiring in the next 30 days</CardDescription>
             <CardAction>
-              <Link href="/inventory?tab=expiry" className={linkClass}>
+              <Link href={inventoryHref("expiry")} className={linkClass}>
                 Expiry board <ArrowUpRight aria-hidden="true" className="size-3.5" />
               </Link>
             </CardAction>
@@ -286,9 +343,11 @@ export async function OwnerOverview({ name }: { name: string }) {
             <CardTitle>
               <h2>Recent sales</h2>
             </CardTitle>
-            <CardDescription>Latest receipts across branches</CardDescription>
+            <CardDescription>
+              Latest receipts for {selectedBranch?.name ?? "all branches"}
+            </CardDescription>
             <CardAction>
-              <Link href="/sales" className={linkClass}>
+              <Link href={salesHref(false)} className={linkClass}>
                 All sales <ArrowUpRight aria-hidden="true" className="size-3.5" />
               </Link>
             </CardAction>

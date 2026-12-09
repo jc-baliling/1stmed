@@ -9,6 +9,8 @@ export const salesStatuses = ["completed", "voided", "partially_refunded", "refu
 export const salesFilters = z.object({
   q: z.string().trim().max(80).catch(""),
   status: z.enum(salesStatuses).optional().catch(undefined),
+  branch: z.uuid().optional().catch(undefined),
+  excludeVoids: z.literal("1").optional().catch(undefined),
   from: z.iso.date().optional().catch(undefined),
   to: z.iso.date().optional().catch(undefined),
   cashier: z.uuid().optional().catch(undefined),
@@ -18,7 +20,7 @@ export type SalesFilters = z.infer<typeof salesFilters>;
 
 export function salesSearch(filters: SalesFilters, page?: number) {
   const query = new URLSearchParams();
-  for (const key of ["q", "status", "from", "to", "cashier"] as const) {
+  for (const key of ["q", "status", "from", "to", "cashier", "branch", "excludeVoids"] as const) {
     if (filters[key]) query.set(key, filters[key]);
   }
   if (page && page > 1) query.set("page", String(page));
@@ -67,7 +69,9 @@ export async function loadSales(
     query.lt("completed_at", until.toISOString());
   }
   if (filters.cashier) query.eq("cashier_id", filters.cashier);
+  if (filters.branch) query.eq("branch_id", filters.branch);
   if (filters.status) query.eq("status", filters.status);
+  if (filters.excludeVoids) query.neq("status", "voided");
   const { data, error } = await query
     .order("completed_at", { ascending: false })
     .order("id")

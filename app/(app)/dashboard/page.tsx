@@ -25,9 +25,19 @@ const cards = [
   },
 ];
 
-async function WorkspaceOverview() {
+type Props = { searchParams: Promise<{ branch?: string | string[] }> };
+
+async function WorkspaceOverview({ searchParams }: Props) {
   const access = await getUserAccess();
-  if (access?.role === "owner") return <OwnerOverview name={access.fullName} />;
+  if (access?.role === "owner") {
+    const { branch } = await searchParams;
+    return (
+      <OwnerOverview
+        name={access.fullName}
+        requestedBranch={typeof branch === "string" ? branch : undefined}
+      />
+    );
+  }
   return (
     <>
       <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
@@ -68,7 +78,7 @@ async function WorkspaceOverview() {
   );
 }
 
-export default function DashboardPage() {
+export default function DashboardPage(props: Props) {
   return (
     <Suspense
       fallback={
@@ -77,7 +87,7 @@ export default function DashboardPage() {
         </p>
       }
     >
-      <WorkspaceOverview />
+      <WorkspaceOverview {...props} />
     </Suspense>
   );
 }

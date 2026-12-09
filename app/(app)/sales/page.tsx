@@ -53,12 +53,13 @@ const columns: DataColumn<Sale>[] = [
 ];
 
 async function Sales({ searchParams }: { searchParams: Params }) {
-  const [, params] = await Promise.all([requirePermission("sale.read"), searchParams]);
+  const [access, params] = await Promise.all([requirePermission("sale.read"), searchParams]);
   const filters = salesFilters.parse(params);
   const client = await createClient();
-  const [sales, shifts] = await Promise.all([
+  const [sales, shifts, branches] = await Promise.all([
     loadSales(client, filters, (filters.page - 1) * size, size + 1),
     client.from("shifts").select("cashier_id").order("opened_at", { ascending: false }).limit(1000),
+    access.role === "owner" ? client.from("branches").select("id,name").order("name") : null,
   ]);
   const cashiers = await cashierNames(
     client,
@@ -85,6 +86,21 @@ async function Sales({ searchParams }: { searchParams: Params }) {
           To
           <input className={field} type="date" name="to" defaultValue={filters.to} />
         </label>
+        {branches?.data?.length ? (
+          <label className="grid gap-1 text-sm">
+            Branch
+            <select className={field} name="branch" defaultValue={filters.branch ?? ""}>
+              <option value="">All branches</option>
+              {branches.data.map((branch) => (
+                <option key={branch.id} value={branch.id}>
+                  {branch.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          filters.branch && <input type="hidden" name="branch" value={filters.branch} />
+        )}
         <label className="grid gap-1 text-sm">
           Cashier
           <select className={field} name="cashier" defaultValue={filters.cashier ?? ""}>
@@ -108,6 +124,15 @@ async function Sales({ searchParams }: { searchParams: Params }) {
               </option>
             ))}
           </select>
+        </label>
+        <label className="flex min-h-9 items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            name="excludeVoids"
+            value="1"
+            defaultChecked={filters.excludeVoids === "1"}
+          />
+          Exclude voids
         </label>
         <Button type="submit" size="lg">
           Apply filters
