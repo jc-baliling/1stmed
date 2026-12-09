@@ -9,6 +9,15 @@ const databaseErrors: Record<string, string> = {
   invalid_adjustment: "Enter a nonzero quantity. Damage and write-offs must remove stock.",
   stale_count:
     "Stock changed after the count started. Review the current quantities before approval.",
+  minimum_shelf_life: "A batch expires before the minimum shelf-life date.",
+  invalid_supplier: "Choose an active supplier.",
+  invalid_receipt_items:
+    "Check the product, batch, expiry, quantity, and cost on each receipt line.",
+  invalid_purchase_order_items: "Check each line and add each product only once.",
+  invalid_purchase_order_status: "Only a draft purchase order can be edited.",
+  purchase_order_unavailable: "This purchase order is unavailable for that action.",
+  product_not_on_purchase_order:
+    "A receipt line contains a product that is missing from the purchase order.",
 };
 
 export function databaseErrorMessage(error: { message: string }, fallback: string) {

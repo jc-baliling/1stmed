@@ -191,7 +191,14 @@ async function InventoryContent({
   } else {
     const expiryOnly = filters.tab === "expiry";
     const [{ rows, error }, threshold] = await Promise.all([
-      getBatches(supabase, branch, offset, size, expiryOnly),
+      getBatches(
+        supabase,
+        branch,
+        offset,
+        size,
+        expiryOnly,
+        filters.tab === "batches" ? filters.batch : undefined,
+      ),
       canAdjust ? getAdjustmentThreshold(supabase, branch) : null,
     ]);
     if (error) return <InventoryError />;
@@ -225,7 +232,17 @@ async function InventoryContent({
         )}
       </>
     ) : (
-      <BatchTable rows={pageRows} {...tableProps} />
+      <>
+        {filters.batch && (
+          <Link
+            href={inventoryHref(filters, branch, "batches")}
+            className="text-sm text-primary hover:underline"
+          >
+            View all batches
+          </Link>
+        )}
+        <BatchTable rows={pageRows} {...tableProps} />
+      </>
     );
   }
 

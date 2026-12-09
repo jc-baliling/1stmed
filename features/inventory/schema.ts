@@ -15,6 +15,7 @@ export const movementTypes = [
 export const inventoryFilters = z.object({
   tab: z.enum(inventoryTabs).catch("overview"),
   branch: z.uuid().optional().catch(undefined),
+  batch: z.uuid().optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(10000).catch(1),
   product: z.string().trim().max(100).catch(""),
   type: z.enum(movementTypes).optional().catch(undefined),

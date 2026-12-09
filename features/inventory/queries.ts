@@ -48,10 +48,14 @@ type Summary = {
 
 export async function getInventoryContext(access: UserAccess, requestedBranch?: string) {
   const supabase = await createClient();
-  const query = supabase.from("branches").select("id, name").eq("is_active", true).order("name");
+  const query = supabase
+    .from("branches")
+    .select("id, name, timezone")
+    .eq("is_active", true)
+    .order("name");
   if (access.role !== "owner") query.eq("id", access.branchId);
   const { data, error } = await query;
-  const branches = (data ?? []) as { id: string; name: string }[];
+  const branches = (data ?? []) as { id: string; name: string; timezone: string }[];
   const branch =
     branches.find(({ id }) => id === requestedBranch) ??
     branches.find(({ id }) => id === access.branchId) ??
@@ -100,6 +104,7 @@ export async function getBatches(
   offset: number,
   size: number,
   expiryOnly: boolean,
+  batchId?: string,
 ) {
   const query = supabase
     .from("v_inventory_batches")
@@ -108,6 +113,7 @@ export async function getBatches(
     .order("expiry_date")
     .order("id");
   if (expiryOnly) query.gt("quantity", 0).lte("days_to_expiry", 180);
+  if (batchId) query.eq("id", batchId);
   const { data, error } = await query.range(offset, offset + size - 1);
   return { rows: (data ?? []) as BatchRow[], error };
 }
