@@ -46,11 +46,23 @@ export async function OwnerOverview({ name }: { name: string }) {
       .neq("status", "voided")
       .gte("completed_at", `${day}T00:00:00+08:00`)
       .lt("completed_at", `${nextDay}T00:00:00+08:00`),
-    client.from("v_low_stock").select("product_id", { count: "exact", head: true }),
+    client
+      .from("v_low_stock")
+      .select("product_id,branch_id,brand_name,sku,on_hand,reorder_level", { count: "exact" })
+      .order("on_hand")
+      .order("brand_name")
+      .order("branch_id")
+      .order("product_id")
+      .limit(5),
     client
       .from("v_expiry_board")
-      .select("batch_id", { count: "exact", head: true })
-      .eq("bucket", "d30"),
+      .select("batch_id,branch_id,brand_name,batch_no,quantity,expiry_date,days_to_expiry", {
+        count: "exact",
+      })
+      .eq("bucket", "d30")
+      .order("days_to_expiry")
+      .order("batch_id")
+      .limit(5),
     client
       .from("purchase_orders")
       .select("id", { count: "exact", head: true })
@@ -138,6 +150,122 @@ export async function OwnerOverview({ name }: { name: string }) {
             </CardContent>
           </Card>
         ))}
+      </section>
+
+      <section aria-label="Inventory attention" className="grid items-start gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h2>Inventory levels</h2>
+            </CardTitle>
+            <CardDescription>Lowest stock at or below reorder level</CardDescription>
+            <CardAction>
+              <Link href="/inventory" className={linkClass}>
+                All inventory <ArrowUpRight aria-hidden="true" className="size-3.5" />
+              </Link>
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            {lowStock.error ? (
+              <p role="alert">Could not load inventory levels.</p>
+            ) : lowStock.data.length ? (
+              <ul className="divide-y">
+                {lowStock.data.map((item) => (
+                  <li
+                    key={`${item.branch_id}:${item.product_id}`}
+                    className="flex items-start justify-between gap-3 py-3"
+                  >
+                    <div className="min-w-0">
+                      <Link
+                        href={`/inventory?${new URLSearchParams({ tab: "low-stock", branch: item.branch_id, product: item.sku })}`}
+                        className={linkClass}
+                      >
+                        {item.brand_name}
+                      </Link>
+                      <p className="break-words text-xs text-muted-foreground">
+                        {branchNames.get(item.branch_id) ?? "Branch unavailable"} · {item.sku}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-end tabular-nums">
+                      <p
+                        className={
+                          item.on_hand === 0 ? "font-medium text-destructive" : "font-medium"
+                        }
+                      >
+                        {item.on_hand === 0
+                          ? "Out of stock"
+                          : `${countFormat.format(item.on_hand)} on hand`}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Reorder at {countFormat.format(item.reorder_level)}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="py-3 text-muted-foreground">
+                No products at or below their reorder level.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h2>Products nearing expiry</h2>
+            </CardTitle>
+            <CardDescription>In-stock batches expiring in the next 30 days</CardDescription>
+            <CardAction>
+              <Link href="/inventory?tab=expiry" className={linkClass}>
+                Expiry board <ArrowUpRight aria-hidden="true" className="size-3.5" />
+              </Link>
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            {expiry.error ? (
+              <p role="alert">Could not load expiring batches.</p>
+            ) : expiry.data.length ? (
+              <ul className="divide-y">
+                {expiry.data.map((item) => (
+                  <li key={item.batch_id} className="flex items-start justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <Link
+                        href={`/inventory?${new URLSearchParams({ tab: "batches", branch: item.branch_id, batch: item.batch_id })}`}
+                        className={linkClass}
+                      >
+                        {item.brand_name}
+                      </Link>
+                      <p className="break-words text-xs text-muted-foreground">
+                        {branchNames.get(item.branch_id) ?? "Branch unavailable"} · Batch{" "}
+                        {item.batch_no}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-end tabular-nums">
+                      <p className="font-medium">
+                        {item.days_to_expiry === 0 ? (
+                          "Expires today"
+                        ) : (
+                          <time dateTime={item.expiry_date}>
+                            {dateFormat.format(new Date(`${item.expiry_date}T00:00:00+08:00`))}
+                          </time>
+                        )}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {countFormat.format(item.quantity)} on hand
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="py-3 text-muted-foreground">
+                No in-stock batches expire in the next 30 days.
+              </p>
+            )}
+          </CardContent>
+        </Card>
       </section>
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
