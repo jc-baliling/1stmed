@@ -47,6 +47,16 @@ To run the browser workflow, set `POS_E2E=1`, `POS_TEST_MANAGER_NAME`, and `POS_
 
 ## Quality checks
 
+### Owner Overview
+
+The Overview uses Manila dates and compares the selected period with the preceding period of the same length. Owners can select any branch or all branches. Managers see their own branch; gross margin and expiring inventory cost are owner-only. CSV exports are audit-logged.
+
+In the Supabase **development** project's SQL Editor, apply [the overview migration](supabase/migrations/20261209002500_owner_overview.sql) and [the export audit migration](supabase/migrations/20261209002600_owner_overview_export.sql). Run the [overview test](supabase/tests/owner_overview.test.sql) and [export audit test](supabase/tests/owner_overview_export.test.sql) in separate runs. Each test reports its pass count with `P0001` to roll back the fixtures.
+
+For the signed-in Playwright checks, set `OVERVIEW_E2E=1`, `OVERVIEW_TEST_DEV_URL` and `OVERVIEW_TEST_BRANCH_ID`. Set `OVERVIEW_TEST_OWNER_EMAIL` and `OVERVIEW_TEST_OWNER_PASSWORD`, and the corresponding `MANAGER` and `CASHIER` variables for development-only accounts. Run `npm run e2e -- tests/e2e/owner-overview.spec.ts`.
+
+### Local checks
+
 ```bash
 npm run typecheck
 npm run lint

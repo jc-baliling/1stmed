@@ -38,8 +38,7 @@ test("a development cashier can scan, hold a cart, sell, refund, and close a shi
   await page.getByLabel("Email address").fill(required("POS_TEST_CASHIER_A_EMAIL"));
   await page.getByLabel("Password", { exact: true }).fill(required("POS_TEST_CASHIER_A_PASSWORD"));
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL("**/dashboard");
-  await page.getByRole("link", { name: "POS", exact: true }).click();
+  await page.waitForURL("**/pos");
   await expect(page.getByRole("heading", { name: "Open shift" })).toBeVisible();
   const register = page.getByLabel("Register", { exact: true });
   await register.selectOption({ label: "Load Register 1" });
@@ -131,6 +130,6 @@ test("a development cashier can scan, hold a cart, sell, refund, and close a shi
   await page.getByRole("button", { name: "Submit count and close shift" }).click();
   await expect(page.getByRole("heading", { name: "Z-report" })).toBeVisible();
   await page.goto("/settings/registers");
-  await page.waitForURL("**/dashboard?denied=1");
+  await page.waitForURL("**/pos");
   expect(errors).toEqual([]);
 });

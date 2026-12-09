@@ -26,3 +26,4 @@
 | `20261209002100_prescription_checkout.sql`          | 2026-12-09                 | Prescription checkout test passed (11 checks).                                       |
 | `20261209002200_prescription_reversals_receipt.sql` | 2026-12-09                 | Prescription reversal and receipt test passed (8 checks).                            |
 | `20261209002300_compliance_audit_access.sql`        | 2026-12-09                 | Allergy and expiry test passed (8 checks). Compliance access test passed (7 checks). |
+| `20261209002500_owner_overview.sql`                 | 2026-12-09                 | Owner overview test passed (14 checks).                                              |
