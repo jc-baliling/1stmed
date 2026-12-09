@@ -1,4 +1,6 @@
 const databaseErrors: Record<string, string> = {
+  register_has_history: "This register has history. Deactivate it to prevent new shifts.",
+  pin_locked: "Too many incorrect PIN attempts. Try again after the lockout.",
   insufficient_stock: "Available stock is lower than the requested quantity.",
   batch_expired: "Stock cannot be added to an expired batch.",
   approval_required: "This adjustment exceeds the limit. Ask a manager or owner to record it.",

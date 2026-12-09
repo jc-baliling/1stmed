@@ -26,6 +26,13 @@ export const navItems: NavItem[] = [
   { label: "Branches", href: "/branches", icon: Building2, permission: "branch.manage" },
   { label: "Team and access", href: "/users", icon: UsersRound, permission: "user.manage" },
   { label: "Settings", href: "/settings", icon: Settings2, permission: "settings.manage" },
+  {
+    label: "Registers",
+    href: "/settings/registers",
+    icon: ShoppingCart,
+    permission: "register.manage",
+  },
+  { label: "POS and receipts", href: "/settings/pos", icon: Settings2, permission: "settings.pos" },
 ];
 
 export const comingSoonItems: NavItem[] = [

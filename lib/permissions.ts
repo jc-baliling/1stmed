@@ -5,6 +5,8 @@ export type Permission =
   | "pos.hold"
   | "shift.open"
   | "shift.close"
+  | "cash.move"
+  | "discount.manual"
   | "customer.read"
   | "customer.manage"
   | "discount.manual.low"
@@ -23,6 +25,9 @@ export type Permission =
   | "supplier.manage"
   | "sale.void"
   | "sale.refund"
+  | "sale.read"
+  | "register.manage"
+  | "settings.pos"
   | "price.override"
   | "writeoff.approve"
   | "report.view"
@@ -37,6 +42,11 @@ const cashierPermissions: Permission[] = [
   "pos.hold",
   "shift.open",
   "shift.close",
+  "cash.move",
+  "discount.manual",
+  "sale.read",
+  "sale.void",
+  "sale.refund",
   "customer.read",
   "product.read",
   "stock.read",
@@ -67,8 +77,8 @@ const managerPermissions: Permission[] = [
     ...cashierPermissions,
     ...pharmacistPermissions,
     ...inventoryPermissions,
-    "sale.void",
-    "sale.refund",
+    "register.manage",
+    "settings.pos",
     "price.override",
     "discount.manual.high",
     "report.view",

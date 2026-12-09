@@ -10,6 +10,9 @@ export function AppSidebar({ role }: { role: AppRole }) {
   const pathname = usePathname();
   const items = visibleNavItems(role);
   const comingSoon = visibleComingSoonItems(role);
+  const activeItem = items.findLast(
+    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
+  );
 
   return (
     <aside className="fixed inset-y-0 start-0 z-20 hidden w-[250px] flex-col border-e border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 lg:flex">
@@ -33,7 +36,7 @@ export function AppSidebar({ role }: { role: AppRole }) {
         </p>
         <div className="mt-3 space-y-1">
           {items.map((item) => {
-            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const active = item === activeItem;
             const Icon = item.icon;
             return (
               <Link

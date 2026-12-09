@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { signOutAction } from "@/features/auth/actions";
@@ -52,6 +53,12 @@ async function AuthenticatedWorkspace({ children }: { children: ReactNode }) {
               </span>
             </span>
             <ThemeToggle />
+            <Link
+              className="whitespace-nowrap text-sm font-medium text-primary hover:underline"
+              href="/settings/pin"
+            >
+              Set PIN
+            </Link>
             <form action={signOutAction}>
               <button className="inline-flex min-h-10 items-center rounded-lg border border-gray-300 px-3 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">
                 Sign out

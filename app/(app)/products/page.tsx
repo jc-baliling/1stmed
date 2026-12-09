@@ -4,6 +4,7 @@ import { DataTable, type DataColumn } from "@/components/ui/data-table";
 import { Money } from "@/components/ui/money";
 import { getProductList, type ProductListRow } from "@/features/products/queries";
 import { requirePermission } from "@/lib/auth/access";
+import { hasPermission } from "@/lib/permissions";
 
 const fieldClass = "h-9 rounded-lg border border-border bg-background px-3 text-sm";
 const badges = {
@@ -44,7 +45,7 @@ export default async function ProductsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requirePermission("product.read");
+  const access = await requirePermission("product.read");
   const { filters, rows, categories, hasNextPage, hasError } = await getProductList(
     await searchParams,
   );
@@ -119,7 +120,25 @@ export default async function ProductsPage({
         <div className="rounded-xl border border-border bg-card">
           <DataTable
             rows={rows}
-            columns={columns}
+            columns={
+              hasPermission(access.role, "product.manage")
+                ? [
+                    ...columns,
+                    {
+                      key: "eligibility",
+                      label: "Discount eligibility",
+                      render: (row) => (
+                        <Link
+                          className="text-primary hover:underline"
+                          href={`/products/${row.id}/eligibility`}
+                        >
+                          Edit eligibility
+                        </Link>
+                      ),
+                    },
+                  ]
+                : columns
+            }
             getRowKey={(row) => row.id}
             emptyMessage="No products match these filters."
           />
