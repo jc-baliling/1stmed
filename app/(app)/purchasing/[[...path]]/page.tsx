@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { z } from "zod";
 import { buttonVariants } from "@/components/ui/button";
 import { getInventoryContext } from "@/features/inventory/queries";
@@ -18,6 +19,7 @@ import {
 } from "@/features/purchasing/schema";
 import { requirePermission } from "@/lib/auth/access";
 import { branchDateWithOffset } from "@/lib/time-zone";
+import PurchasingLoading from "../loading";
 
 type Context = Awaited<ReturnType<typeof getInventoryContext>>;
 type Search = {
@@ -576,13 +578,20 @@ async function Details({
   );
 }
 
-export default async function PurchasingPage({
-  params,
-  searchParams,
-}: {
+type PurchasingPageProps = {
   params: Promise<{ path?: string[] }>;
   searchParams: Promise<Search>;
-}) {
+};
+
+export default function PurchasingPage(props: PurchasingPageProps) {
+  return (
+    <Suspense fallback={<PurchasingLoading />}>
+      <PurchasingContent {...props} />
+    </Suspense>
+  );
+}
+
+async function PurchasingContent({ params, searchParams }: PurchasingPageProps) {
   const [{ path = [] }, search, access] = await Promise.all([
     params,
     searchParams,
