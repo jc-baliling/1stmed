@@ -20,6 +20,7 @@ import { Money } from "@/components/ui/money";
 import { toCentavos } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 import { branchDateWithOffset, defaultBranchTimeZone } from "@/lib/time-zone";
+import { ChartVerticalBars } from "@/src/components/examples/c-chart-12";
 
 const countFormat = new Intl.NumberFormat("en-PH");
 const dateFormat = new Intl.DateTimeFormat("en-PH", {
@@ -169,40 +170,51 @@ export async function OwnerOverview({ name }: { name: string }) {
             {lowStock.error ? (
               <p role="alert">Could not load inventory levels.</p>
             ) : lowStock.data.length ? (
-              <ul className="divide-y">
-                {lowStock.data.map((item) => (
-                  <li
-                    key={`${item.branch_id}:${item.product_id}`}
-                    className="flex items-start justify-between gap-3 py-3"
-                  >
-                    <div className="min-w-0">
-                      <Link
-                        href={`/inventory?${new URLSearchParams({ tab: "low-stock", branch: item.branch_id, product: item.sku })}`}
-                        className={linkClass}
-                      >
-                        {item.brand_name}
-                      </Link>
-                      <p className="break-words text-xs text-muted-foreground">
-                        {branchNames.get(item.branch_id) ?? "Branch unavailable"} · {item.sku}
-                      </p>
-                    </div>
-                    <div className="shrink-0 text-end tabular-nums">
-                      <p
-                        className={
-                          item.on_hand === 0 ? "font-medium text-destructive" : "font-medium"
-                        }
-                      >
-                        {item.on_hand === 0
-                          ? "Out of stock"
-                          : `${countFormat.format(item.on_hand)} on hand`}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Reorder at {countFormat.format(item.reorder_level)}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <ChartVerticalBars
+                  data={lowStock.data.map((item) => ({
+                    id: `${item.branch_id}:${item.product_id}`,
+                    product: item.brand_name,
+                    branch: branchNames.get(item.branch_id) ?? "Branch unavailable",
+                    onHand: Number(item.on_hand),
+                    reorderLevel: Number(item.reorder_level),
+                  }))}
+                />
+                <ul className="divide-y border-t">
+                  {lowStock.data.map((item) => (
+                    <li
+                      key={`${item.branch_id}:${item.product_id}`}
+                      className="flex items-start justify-between gap-3 py-3"
+                    >
+                      <div className="min-w-0">
+                        <Link
+                          href={`/inventory?${new URLSearchParams({ tab: "low-stock", branch: item.branch_id, product: item.sku })}`}
+                          className={linkClass}
+                        >
+                          {item.brand_name}
+                        </Link>
+                        <p className="break-words text-xs text-muted-foreground">
+                          {branchNames.get(item.branch_id) ?? "Branch unavailable"} · {item.sku}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-end tabular-nums">
+                        <p
+                          className={
+                            item.on_hand === 0 ? "font-medium text-destructive" : "font-medium"
+                          }
+                        >
+                          {item.on_hand === 0
+                            ? "Out of stock"
+                            : `${countFormat.format(item.on_hand)} on hand`}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Reorder at {countFormat.format(item.reorder_level)}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </>
             ) : (
               <p className="py-3 text-muted-foreground">
                 No products at or below their reorder level.
