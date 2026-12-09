@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DataTable, type DataColumn } from "@/components/ui/data-table";
 import { Money } from "@/components/ui/money";
 import { getProductList, type ProductListRow } from "@/features/products/queries";
+import { NewProductButton } from "@/features/products/new-product-button";
 import { requirePermission } from "@/lib/auth/access";
 import { hasPermission } from "@/lib/permissions";
 
@@ -61,7 +63,12 @@ export default async function ProductsPage({
 
   return (
     <section className="space-y-6">
-      <h1 className="font-heading text-3xl font-semibold tracking-tight">Products</h1>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-heading text-3xl font-semibold tracking-tight">Products</h1>
+        <Suspense fallback={null}>
+          <NewProductButton />
+        </Suspense>
+      </header>
       <form action="/products" className="flex flex-wrap items-end gap-3">
         <label className="grid min-w-52 flex-1 gap-1.5 text-sm font-medium">
           Search
