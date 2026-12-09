@@ -2,6 +2,7 @@ import { Activity, Building2, ShieldCheck, UsersRound } from "lucide-react";
 import { Suspense } from "react";
 import { StatCard } from "@/components/ui/stat-card";
 import { getUserAccess } from "@/lib/auth/access";
+import { OwnerOverview } from "./owner-overview";
 
 const cards = [
   {
@@ -24,17 +25,9 @@ const cards = [
   },
 ];
 
-async function DashboardWelcome() {
+async function WorkspaceOverview() {
   const access = await getUserAccess();
-  return (
-    <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-500 dark:text-gray-400">
-      {access ? `Welcome, ${access.fullName}. ` : null}
-      Your branch and staff access are ready for the next setup steps.
-    </p>
-  );
-}
-
-export default function DashboardPage() {
+  if (access?.role === "owner") return <OwnerOverview name={access.fullName} />;
   return (
     <>
       <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
@@ -45,9 +38,10 @@ export default function DashboardPage() {
           <h1 className="mt-2 font-heading text-3xl font-semibold tracking-tight text-gray-900 dark:text-white sm:text-4xl">
             Overview
           </h1>
-          <Suspense fallback={<div aria-hidden="true" className="mt-2 h-6" />}>
-            <DashboardWelcome />
-          </Suspense>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-500 dark:text-gray-400">
+            {access ? `Welcome, ${access.fullName}. ` : null}
+            Your branch and staff access are ready for the next setup steps.
+          </p>
         </div>
         <div className="inline-flex min-h-10 items-center gap-2 self-start rounded-full border border-warning-200 bg-warning-50 px-3 text-xs font-medium text-warning-700 dark:border-warning-500/20 dark:bg-warning-500/10 dark:text-warning-300 sm:self-auto">
           <Activity aria-hidden="true" className="size-4" /> Foundation setup
@@ -71,5 +65,19 @@ export default function DashboardPage() {
         </p>
       </section>
     </>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense
+      fallback={
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading overview…
+        </p>
+      }
+    >
+      <WorkspaceOverview />
+    </Suspense>
   );
 }
