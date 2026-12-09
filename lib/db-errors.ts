@@ -1,4 +1,7 @@
 const databaseErrors: Record<string, string> = {
+  shift_already_open: "You already have an open shift.",
+  register_in_use: "This register already has an open shift. Choose another register.",
+  shift_required: "Open a shift before continuing.",
   register_has_history: "This register has history. Deactivate it to prevent new shifts.",
   pin_locked: "Too many incorrect PIN attempts. Try again after the lockout.",
   insufficient_stock: "Available stock is lower than the requested quantity.",

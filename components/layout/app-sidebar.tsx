@@ -3,13 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Pill } from "lucide-react";
-import { visibleComingSoonItems, visibleNavItems } from "@/config/nav";
+import { visibleNavItems } from "@/config/nav";
 import type { AppRole } from "@/lib/permissions";
 
 export function AppSidebar({ role }: { role: AppRole }) {
   const pathname = usePathname();
   const items = visibleNavItems(role);
-  const comingSoon = visibleComingSoonItems(role);
   const activeItem = items.findLast(
     (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
   );
@@ -48,27 +47,6 @@ export function AppSidebar({ role }: { role: AppRole }) {
                 <Icon aria-hidden="true" className="size-[18px] shrink-0" />
                 <span>{item.label}</span>
               </Link>
-            );
-          })}
-        </div>
-        <p className="mt-8 px-3 text-xs font-semibold uppercase tracking-[0.12em] text-gray-400 dark:text-gray-500">
-          Coming soon
-        </p>
-        <div className="mt-3 space-y-1">
-          {comingSoon.map((item) => {
-            const Icon = item.icon;
-            return (
-              <div
-                aria-disabled="true"
-                className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm text-gray-400 dark:text-gray-600"
-                key={item.href}
-              >
-                <Icon aria-hidden="true" className="size-[18px] shrink-0" />
-                <span>{item.label}</span>
-                <span className="ms-auto text-[10px] font-medium uppercase tracking-wide">
-                  Soon
-                </span>
-              </div>
             );
           })}
         </div>
