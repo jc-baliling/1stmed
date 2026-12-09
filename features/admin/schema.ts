@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isNamedTimeZone } from "@/lib/time-zone";
 
 const optionalText = z
   .string()
@@ -20,7 +21,7 @@ export const branchSchema = z.object({
   license_no: optionalText,
   pharmacist_in_charge: optionalText,
   tax_id: optionalText,
-  timezone: z.string().trim().min(1).max(80),
+  timezone: z.string().trim().min(1).max(80).refine(isNamedTimeZone),
   is_active: z.preprocess((value) => value === "on" || value === "true", z.boolean()),
 });
 

@@ -17,6 +17,7 @@ import {
   type Supplier,
 } from "@/features/purchasing/schema";
 import { requirePermission } from "@/lib/auth/access";
+import { branchDateWithOffset } from "@/lib/time-zone";
 
 type Context = Awaited<ReturnType<typeof getInventoryContext>>;
 type Search = {
@@ -425,12 +426,10 @@ async function Entry({
       </p>
     );
   }
-  const timezone =
-    context.branches.find((branch) => branch.id === branchId)?.timezone ?? "Asia/Manila";
-  const minimum = new Date(
-    `${new Intl.DateTimeFormat("sv-SE", { timeZone: timezone }).format(new Date())}T00:00:00Z`,
-  );
-  minimum.setUTCDate(minimum.getUTCDate() + Number(shelfLife?.data ?? 90));
+  const timezone = context.branches.find((branch) => branch.id === branchId)?.timezone;
+  const minimumExpiry = receiving
+    ? branchDateWithOffset(new Date(), timezone, Number(shelfLife?.data ?? 90))
+    : undefined;
   const lines: EntryLine[] = (document?.lines ?? []).flatMap((line) => {
     const quantity = receiving ? line.ordered_qty - line.received_qty : line.ordered_qty;
     return quantity > 0
@@ -463,7 +462,7 @@ async function Entry({
         mode={receiving ? "receive" : "order"}
         branch={branchId}
         suppliers={suppliers.data}
-        minimumExpiry={receiving ? minimum.toISOString().slice(0, 10) : undefined}
+        minimumExpiry={minimumExpiry}
         canOverride={canOverride}
         initial={
           order

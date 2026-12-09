@@ -23,7 +23,15 @@ export async function saveBranchAction(
   if (!(await hasOwnerPermission("branch.manage"))) return denied;
 
   const parsed = branchSchema.safeParse(Object.fromEntries(formData.entries()));
-  if (!parsed.success) return { ok: false, message: "Check the branch details and try again." };
+  if (!parsed.success) {
+    const invalidTimeZone = parsed.error.issues.some((issue) => issue.path[0] === "timezone");
+    return {
+      ok: false,
+      message: invalidTimeZone
+        ? "Enter a time zone such as Asia/Manila."
+        : "Check the branch details and try again.",
+    };
+  }
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("save_branch", {
